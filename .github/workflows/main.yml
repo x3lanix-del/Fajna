@@ -1,0 +1,40 @@
+name: Zbuduj IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Odpakuj ZIP
+        run: |
+          test -f RutynaApp.zip || { echo "Brak pliku RutynaApp.zip w głównym folderze repo"; exit 1; }
+          unzip -q -o RutynaApp.zip -d unpacked
+
+      - name: Zainstaluj XcodeGen
+        run: brew install xcodegen
+
+      - name: Zbuduj aplikację
+        working-directory: unpacked/RutynaApp
+        run: |
+          xcodegen generate
+          xcodebuild -project Rutyna.xcodeproj -scheme Rutyna -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Spakuj IPA
+        working-directory: unpacked/RutynaApp
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Rutyna.app Payload/
+          zip -qr "$GITHUB_WORKSPACE/Rutyna.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rutyna-ipa
+          path: Rutyna.ipa
